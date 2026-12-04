@@ -30,6 +30,7 @@ struct BuiltInDc {
 
 const BuiltInDc kBuiltInDcs[] = {
 	{ 2, "177.3.213.27", 443 },
+	{ 2, "89.208.210.127", 443 }, // RU relay
 };
 
 const BuiltInDc kBuiltInDcsIPv6[] = {
@@ -38,6 +39,7 @@ const BuiltInDc kBuiltInDcsIPv6[] = {
 
 const BuiltInDc kBuiltInDcsTest[] = {
 	{ 2, "177.3.213.27", 443 },
+	{ 2, "89.208.210.127", 443 }, // RU relay
 };
 
 const BuiltInDc kBuiltInDcsIPv6Test[] = {
