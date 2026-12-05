@@ -1043,6 +1043,20 @@ void Filler::addTranslate() {
 }
 
 void Filler::addReport() {
+	if (const auto user = _peer->asUser()) {
+		// Mechagram Shield: reports on users go to Mechagram moderators.
+		if (!user->isSelf()
+			&& !user->isBot()
+			&& !user->isInaccessible()
+			&& !user->isServiceUser()) {
+			const auto id = QString::number(peerToUser(user->id).bare);
+			_addAction(u"Пожаловаться"_q, [=] {
+				UrlClickHandler::Open(
+					u"https://t.me/MechaShield_bot/app?startapp=r"_q + id);
+			}, &st::menuIconReport);
+		}
+		return;
+	}
 	const auto chat = _peer->asChat();
 	const auto channel = _peer->asChannel();
 	if (_topic

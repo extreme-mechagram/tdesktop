@@ -25,6 +25,11 @@ dialogsLock: IconButton {
 
 	ripple: emptyRippleAnimation;
 }
+dialogsShield: IconButton(dialogsLock) {
+	icon: icon {{ "menu/antispam", dialogsMenuIconFg }};
+	iconOver: icon {{ "menu/antispam", dialogsMenuIconFgOver }};
+	iconPosition: point(6px, 7px);
+}
 dialogsUnlockIcon: icon {{ "dialogs/dialogs_lock_on", dialogsMenuIconFg }};
 dialogsUnlockIconOver: icon {{ "dialogs/dialogs_lock_on", dialogsMenuIconFgOver }};
 dialogsSearchForNarrowFilters: IconButton(dialogsMenuToggle) {

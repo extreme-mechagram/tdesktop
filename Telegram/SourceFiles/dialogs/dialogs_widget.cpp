@@ -54,6 +54,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "mainwindow.h"
 #include "mainwidget.h"
+#include "main/main_app_config.h"
+#include "ui/basic_click_handlers.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -682,6 +684,22 @@ Widget::Widget(
 		Core::App().maybeLockByPasscode();
 		lockUnlock->setIconOverride(nullptr);
 	});
+
+	// Mechagram Shield: moderators open the reports panel from here.
+	if (_layout == Layout::Main) {
+		_shield.create(_searchControls, st::dialogsShield);
+		_shield->setAccessibleName(u"Модерация"_q);
+		_shield->setClickedCallback([] {
+			UrlClickHandler::Open(
+				u"https://t.me/MechaShield_bot/app?startapp=mod"_q);
+		});
+		_shield->hide();
+		rpl::single(rpl::empty) | rpl::then(
+			session().appConfig().refreshed()
+		) | rpl::on_next([=] {
+			updateShieldVisibility();
+		}, lifetime());
+	}
 
 	setupMainMenuToggle();
 	setupShortcuts();
@@ -1979,6 +1997,19 @@ void Widget::updateControlsVisibility(bool fast) {
 		setInnerFocus();
 	}
 	updateLockUnlockPosition();
+}
+
+void Widget::updateShieldVisibility() {
+	if (!_shield) {
+		return;
+	}
+	const auto show = session().appConfig().get<bool>(
+		u"mechagram_shield_moderator"_q,
+		false);
+	if (_shield->isHidden() == show) {
+		_shield->setVisible(show);
+		updateControlsGeometry();
+	}
 }
 
 void Widget::updateLockUnlockPosition() {
@@ -4436,7 +4467,13 @@ void Widget::updateControlsGeometry() {
 		+ st::dialogsFilterPadding.x();
 	const auto filterRight = st::dialogsFilterSkip
 		+ st::dialogsFilterPadding.x();
-	const auto filterWidth = qMax(ratiow, smallw) - filterLeft - filterRight;
+	const auto shieldWidth = (_shield && !_shield->isHidden())
+		? _shield->width()
+		: 0;
+	const auto filterWidth = qMax(ratiow, smallw)
+		- filterLeft
+		- filterRight
+		- shieldWidth;
 	const auto filterAreaHeight = st::topBarHeight;
 	_searchControls->setGeometry(0, filterAreaTop, ratiow, filterAreaHeight);
 	if (_subsectionTopBar) {
@@ -4453,6 +4490,12 @@ void Widget::updateControlsGeometry() {
 		filterTop,
 		filterWidth,
 		_search->height());
+	if (shieldWidth) {
+		_shield->moveToLeft(
+			filterLeft + filterWidth + st::dialogsFilterPadding.x() / 2,
+			st::dialogsFilterPadding.y());
+		_shield->raise();
+	}
 
 	auto mainMenuLeft = anim::interpolate(
 		st::dialogsFilterPadding.x(),
