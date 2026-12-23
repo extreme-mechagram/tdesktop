@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QImage>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <new>
 
@@ -43,8 +44,6 @@ void _libdrm_so_tramp_resolve_all(void) __attribute__((weak));
 namespace FFmpeg {
 namespace {
 
-// See https://github.com/telegramdesktop/tdesktop/issues/7225
-constexpr auto kAlignImageBy = 64;
 constexpr auto kImageFormat = QImage::Format_ARGB32_Premultiplied;
 constexpr auto kMaxScaleByAspectRatio = 16;
 constexpr auto kAvioBlockSize = 4096;
@@ -93,29 +92,30 @@ struct AlignedFrameStorageLayout {
 };
 
 void AlignedImageBufferCleanupHandler(void *data) {
-	const auto buffer = static_cast<uchar*>(data);
-	delete[] buffer;
+	// Paired with the ::malloc() in CreateFrameStorage().
+	::free(data);
 }
 
 [[nodiscard]] bool ComputeAlignedFrameStorageLayout(
 		QSize size,
+		int minBytesPerLine,
 		AlignedFrameStorageLayout *out) {
 	const auto width = size.width();
 	const auto height = size.height();
-	if (width <= 0 || height <= 0) {
+	if (width <= 0 || height <= 0 || minBytesPerLine < 0) {
 		return false;
 	}
-	const auto widthAlign = kAlignImageBy / kPixelBytesSize;
-	const auto widthRemainder = width % widthAlign;
-	const auto widthPadding = widthRemainder
-		? (widthAlign - widthRemainder)
-		: 0;
-	const auto alignedWidth = int64_t(width) + widthPadding;
-	const auto bytesPerLine = int64_t(alignedWidth) * kPixelBytesSize;
+	const auto requested = std::max(
+		int64_t(width) * kPixelBytesSize,
+		int64_t(minBytesPerLine));
+	const auto remainder = requested % kAlignImageBy;
+	const auto bytesPerLine = remainder
+		? (requested + kAlignImageBy - remainder)
+		: requested;
 	if (bytesPerLine > kMaxFrameStorageBytes) {
 		return false;
 	}
-	const auto totalBytes = int64_t(bytesPerLine) * height + kAlignImageBy;
+	const auto totalBytes = bytesPerLine * height + kAlignImageBy;
 	if (totalBytes > kMaxFrameStorageBytes) {
 		return false;
 	}
@@ -774,21 +774,39 @@ QSize TransposeSizeByRotation(QSize size, int rotation) {
 	return RotationSwapWidthHeight(rotation) ? size.transposed() : size;
 }
 
-bool GoodStorageForFrame(const QImage &storage, QSize size) {
-	return !storage.isNull()
-		&& (storage.format() == kImageFormat)
-		&& (storage.size() == size)
-		&& storage.isDetached()
-		&& IsAlignedImage(storage);
+bool GoodStorageForFrame(
+		const QImage &storage,
+		QSize size,
+		int minBytesPerLine) {
+	if (storage.isNull()
+		|| (storage.format() != kImageFormat)
+		|| (storage.size() != size)
+		|| !storage.isDetached()
+		|| !IsAlignedImage(storage)) {
+		return false;
+	} else if (minBytesPerLine <= 0) {
+		return true;
+	}
+	const auto bytesPerLine = storage.bytesPerLine();
+	if (bytesPerLine < minBytesPerLine
+		|| bytesPerLine > kMaxFrameStorageBytes) {
+		return false;
+	}
+	return int64_t(bytesPerLine) * size.height() + kAlignImageBy
+		<= kMaxFrameStorageBytes;
 }
 
 // Create a QImage of desired size where all the data is properly aligned.
-QImage CreateFrameStorage(QSize size) {
+QImage CreateFrameStorage(QSize size, int minBytesPerLine) {
 	auto layout = AlignedFrameStorageLayout();
-	if (!ComputeAlignedFrameStorageLayout(size, &layout)) {
+	if (!ComputeAlignedFrameStorageLayout(size, minBytesPerLine, &layout)) {
 		return {};
 	}
-	const auto buffer = new (std::nothrow) uchar[layout.totalBytes];
+	// Not `new (std::nothrow)`: the operator new handler installed by
+	// CrashReports fires from inside operator new before the nothrow
+	// wrapper can return nullptr, so a recoverable out-of-memory here
+	// aborted the process instead of taking the null path below.
+	const auto buffer = static_cast<uchar*>(::malloc(layout.totalBytes));
 	if (!buffer) {
 		return {};
 	}
