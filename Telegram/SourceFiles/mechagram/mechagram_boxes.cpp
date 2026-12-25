@@ -197,9 +197,9 @@ void ChooseColor(
 		QColor current,
 		Fn<void(QColor)> done) {
 	show->show(Box([=](not_null<Ui::GenericBox*> box) {
-		const auto editor = box->addRow(object_ptr<Ui::ColorEditor>(
+		const auto editor = box->addRow(object_ptr<ColorEditor>(
 			box,
-			Ui::ColorEditor::Mode::HSL,
+			ColorEditor::Mode::HSL,
 			current));
 		const auto save = [=] {
 			const auto color = editor->color();
