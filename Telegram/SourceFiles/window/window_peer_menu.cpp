@@ -62,6 +62,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_banner.h"
+#include "mechagram/mechagram_boxes.h"
 #include "main/main_session_settings.h"
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
@@ -333,6 +335,7 @@ private:
 	void addDeleteContact();
 	void addTTLSubmenu(bool addSeparator);
 	void addSendGift();
+	void addMechagram();
 	void addCreateTopic();
 	void addViewAsMessages();
 	void addViewAsTopics();
@@ -1630,6 +1633,24 @@ void Filler::addTTLSubmenu(bool addSeparator) {
 	}
 }
 
+void Filler::addMechagram() {
+	const auto peer = _peer;
+	const auto controller = _controller;
+	if (_topic) {
+		return;
+	}
+	if (Mechagram::CanTransferStars(peer)) {
+		_addAction(u"Перевести звёзды"_q, [=] {
+			Mechagram::ShowTransferBox(controller, peer->asUser());
+		}, &st::menuIconStarRefShare);
+	}
+	if (Mechagram::CanChangeBanner(peer)) {
+		_addAction(u"Баннер профиля"_q, [=] {
+			Mechagram::ShowBannerBox(controller, peer);
+		}, &st::menuIconPhoto);
+	}
+}
+
 void Filler::addSendGift() {
 	const auto user = _peer->asUser();
 	const auto channel = _peer->asBroadcast();
@@ -1911,6 +1932,7 @@ void Filler::fillProfileActions() {
 	addBotToGroup();
 	addNewMembers();
 	addSendGift();
+	addMechagram();
 	addViewStatistics();
 	addStoryArchive();
 	addManageChat();

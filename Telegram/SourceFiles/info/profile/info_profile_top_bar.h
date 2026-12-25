@@ -82,6 +82,10 @@ namespace Ui::Menu {
 struct MenuCallback;
 } //namespace Ui::Menu
 
+namespace Mechagram {
+struct Banner;
+} // namespace Mechagram
+
 namespace Info::Profile {
 
 class Badge;
@@ -239,6 +243,7 @@ private:
 
 	[[nodiscard]] auto effectiveColorProfile()
 	const -> std::optional<Data::ColorProfileSet>;
+	[[nodiscard]] const Mechagram::Banner *banner() const;
 	[[nodiscard]] auto effectiveCollectible()
 	const -> std::shared_ptr<Data::EmojiStatusCollectible>;
 
@@ -255,6 +260,7 @@ private:
 	const Fn<bool()> _gifPausedChecker;
 	const std::unique_ptr<Badge> _badge;
 	const std::unique_ptr<Badge> _verified;
+	const std::unique_ptr<Badge> _plusBadge;
 
 	const bool _hasActions;
 	const int _minForProgress;

@@ -828,7 +828,7 @@ rpl::lifetime ShowStarGiftResale(
 		if (const auto onstack = finishRequesting) {
 			onstack();
 		}
-		if (!info.giftId || !info.count) {
+		if ((info.giftId != giftId) || !info.count) {
 			return;
 		}
 		info.title = title;

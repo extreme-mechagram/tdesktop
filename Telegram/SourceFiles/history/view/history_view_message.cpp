@@ -56,6 +56,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "mainwidget.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/text/text_options.h"
 #include "ui/painter.h"
@@ -453,6 +454,23 @@ struct BadgePillGeometry {
 	};
 }
 
+// Mechagram Premium has its own mark in the place of the star
+// or after the emoji status.
+[[nodiscard]] int FromNameStatusWidth(PeerData *from) {
+	const auto one = st::dialogsPremiumIcon.icon.width();
+	return (from && from->emojiStatusId() && Mechagram::PlusFor(from))
+		? (2 * one)
+		: one;
+}
+
+[[nodiscard]] ClickHandlerPtr PlusInfoLink(not_null<PeerData*> peer) {
+	return std::make_shared<LambdaClickHandler>([=](ClickContext context) {
+		if (const auto controller = ExtractController(context)) {
+			Mechagram::ShowPlusInfo(controller, peer);
+		}
+	});
+}
+
 } // namespace
 
 const char kOptionUnlimitedMessageWidth[]
@@ -471,6 +489,7 @@ struct Message::FromNameStatus {
 	EmojiStatusId id;
 	std::unique_ptr<Ui::Text::CustomEmoji> custom;
 	ClickHandlerPtr link;
+	ClickHandlerPtr plusLink;
 	int skip = 0;
 };
 
@@ -1497,7 +1516,7 @@ QSize Message::performCountOptimalSize() {
 				auto namew = st::msgPadding.left()
 					+ name.maxWidth()
 					+ (_fromNameStatus
-						? st::dialogsPremiumIcon.icon.width()
+						? FromNameStatusWidth(from)
 						: 0)
 					+ st::msgPadding.right();
 				if (via && !displayForwardedFrom()) {
@@ -2460,7 +2479,7 @@ void Message::paintFromName(
 		return &info->nameText();
 	}();
 	const auto statusWidth = _fromNameStatus
-		? st::dialogsPremiumIcon.icon.width()
+		? FromNameStatusWidth(from)
 		: 0;
 	const auto nameAvailableWidth = (statusWidth && availableWidth > statusWidth)
 		? (availableWidth - statusWidth)
@@ -2498,8 +2517,18 @@ void Message::paintFromName(
 					y + _fromNameStatus->skip),
 				.paused = context.paused || On(PowerSaving::kEmojiStatus),
 			});
-		} else {
+		} else if (!Mechagram::PlusFor(from)) {
 			st::dialogsPremiumIcon.icon.paint(p, x, y, width(), color);
+		}
+		if (Mechagram::PlusFor(from)) {
+			const auto one = st::dialogsPremiumIcon.icon.width();
+			const auto height = st::msgNameFont->height;
+			const auto size = std::min(one, height) * 5 / 6;
+			Mechagram::PaintBadge(p, QRect(
+				x + statusWidth - one + (one - size) / 2,
+				y + (height - size) / 2,
+				size,
+				size));
 		}
 	}
 	p.setFont(st::msgNameFont);
@@ -2522,14 +2551,28 @@ void Message::paintFromName(
 		nameLinkHandler,
 		QRect(availableLeft, trect.top(), nameWidth, st::msgNameFont->height),
 		trect.topLeft());
-	nameText->draw(p, {
-		.position = { availableLeft, trect.top() },
-		.availableWidth = nameAvailableWidth,
-		.elisionLines = 1,
-	});
+	const auto paintName = [&](Painter &to) {
+		nameText->draw(to, {
+			.position = { availableLeft, trect.top() },
+			.availableWidth = nameAvailableWidth,
+			.elisionLines = 1,
+		});
+	};
+	if (!Mechagram::PaintNameFor(
+			p,
+			from,
+			QRect(
+				availableLeft,
+				trect.top(),
+				nameWidth,
+				st::msgNameFont->height),
+			nameText->toString(),
+			paintName)) {
+		paintName(p);
+	}
 	const auto skipWidth = nameText->maxWidth()
 		+ (_fromNameStatus
-			? (st::dialogsPremiumIcon.icon.width()
+			? (FromNameStatusWidth(from)
 				+ st::msgServiceFont->spacew)
 			: 0)
 		+ st::msgServiceFont->spacew;
@@ -4123,8 +4166,26 @@ bool Message::getStateFromName(
 		}();
 
 		const auto statusWidth = (from && _fromNameStatus)
-			? st::dialogsPremiumIcon.icon.width()
+			? FromNameStatusWidth(from)
 			: 0;
+		if (statusWidth
+			&& availableWidth > statusWidth
+			&& Mechagram::PlusFor(from)) {
+			const auto one = st::dialogsPremiumIcon.icon.width();
+			const auto left = availableLeft
+				+ std::min(
+					availableWidth - statusWidth,
+					nameText->maxWidth())
+				+ statusWidth
+				- one;
+			if (point.x() >= left && point.x() < left + one) {
+				if (!_fromNameStatus->plusLink) {
+					_fromNameStatus->plusLink = PlusInfoLink(from);
+				}
+				outResult->link = _fromNameStatus->plusLink;
+				return true;
+			}
+		}
 		if (statusWidth && availableWidth > statusWidth) {
 			const auto x = availableLeft + std::min(
 				availableWidth - statusWidth,
@@ -4132,7 +4193,7 @@ bool Message::getStateFromName(
 			) - (_fromNameStatus->custom ? (2 * _fromNameStatus->skip) : 0);
 			const auto checkWidth = _fromNameStatus->custom
 				? (st::emojiSize - 2 * _fromNameStatus->skip)
-				: statusWidth;
+				: st::dialogsPremiumIcon.icon.width();
 			if (point.x() >= x && point.x() < x + checkWidth) {
 				ensureFromNameStatusLink(from);
 				outResult->link = _fromNameStatus->link;
@@ -4150,7 +4211,7 @@ bool Message::getStateFromName(
 
 		const auto skipWidth = nameText->maxWidth()
 			+ (_fromNameStatus
-				? (st::dialogsPremiumIcon.icon.width()
+				? (FromNameStatusWidth(from)
 					+ st::msgServiceFont->spacew)
 				: 0)
 			+ st::msgServiceFont->spacew;
@@ -6142,7 +6203,7 @@ void Message::fromNameUpdated(int width) const {
 				- st::msgPadding.right()
 				- nameText->maxWidth()
 				- (_fromNameStatus
-					? (st::dialogsPremiumIcon.icon.width()
+					? (FromNameStatusWidth(from)
 						+ st::msgServiceFont->spacew)
 					: 0)
 				- st::msgServiceFont->spacew);
@@ -6169,7 +6230,7 @@ void Message::fromNameUpdated(int width) const {
 			- st::msgPadding.right()
 			- nameText->maxWidth()
 			- (_fromNameStatus
-				? (st::dialogsPremiumIcon.icon.width()
+				? (FromNameStatusWidth(from)
 					+ st::msgServiceFont->spacew)
 				: 0)
 			- st::msgServiceFont->spacew

@@ -43,6 +43,7 @@ enum class BadgeType : uchar {
 	Scam = 0x08,
 	Fake = 0x10,
 	Direct = 0x20,
+	Plus = 0x40, // Mechagram Premium.
 };
 inline constexpr bool is_flag_type(BadgeType) { return true; }
 
@@ -98,6 +99,9 @@ private:
 };
 
 [[nodiscard]] rpl::producer<Badge::Content> BadgeContentForPeer(
+	not_null<PeerData*> peer);
+// The mark of Mechagram Premium where it isn't in the place of the star.
+[[nodiscard]] rpl::producer<Badge::Content> PlusContentForPeer(
 	not_null<PeerData*> peer);
 [[nodiscard]] rpl::producer<Badge::Content> VerifiedContentForPeer(
 	not_null<PeerData*> peer);

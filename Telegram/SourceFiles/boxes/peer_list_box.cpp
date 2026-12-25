@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h" // chatListNameSortKey.
 #include "main/session/session_show.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "mainwidget.h"
 #include "ui/effects/loading_element.h"
 #include "ui/effects/outline_segments.h"
@@ -1067,6 +1068,16 @@ void PeerListRow::paintUserpic(
 		callback(p, x, y, outerWidth, st.photoSize);
 	}
 	rememberUserpicKey();
+	if (!special()
+		&& !_checkbox
+		&& _disabledState != State::DisabledChecked
+		&& _savedMessagesStatus.isEmpty()
+		&& !_isRepliesMessagesChat) {
+		Mechagram::PaintFrameFor(
+			p,
+			peer(),
+			QRect(x, y, st.photoSize, st.photoSize));
+	}
 	paintUserpicOverlay(p, st, x, y, outerWidth);
 }
 
@@ -1674,6 +1685,7 @@ void PeerListContent::clearSearchRows() {
 
 void PeerListContent::paintEvent(QPaintEvent *e) {
 	Painter p(this);
+	const auto plusScope = Mechagram::PaintScope(this);
 
 	const auto clip = e->rect();
 	const auto repaintByStatusAfter = _repaintByStatus.remainingTime();
@@ -2175,7 +2187,22 @@ void PeerListContent::paintRowContent(
 		selected);
 	auto nameCheckedRatio = row->disabled() ? 0. : row->checkedRatio();
 	p.setPen(anim::pen(st.nameFg, st.nameFgChecked, nameCheckedRatio));
-	name.drawLeftElided(p, namex + leading, namey, namew, width());
+	const auto paintName = [&](Painter &to) {
+		name.drawLeftElided(to, namex + leading, namey, namew, width());
+	};
+	if (nameCheckedRatio > 0.
+		|| !Mechagram::PaintNameFor(
+			p,
+			peer,
+			QRect(
+				namex + leading,
+				namey,
+				std::min(name.maxWidth(), namew),
+				st.nameStyle.font->height),
+			name.toString(),
+			paintName)) {
+		paintName(p);
+	}
 
 	p.setFont(st::contactsStatusFont);
 	if (row->isSearchResult()

@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "lang/lang_keys.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
@@ -235,6 +236,31 @@ PeerBadge::PeerBadge() = default;
 PeerBadge::~PeerBadge() = default;
 
 int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
+	if (!descriptor.premium || !Mechagram::PlusFor(descriptor.peer)) {
+		return drawStandardGetWidth(p, std::move(descriptor), false);
+	}
+	// Mechagram Premium: the mark stands in the place of the star
+	// or after the other badges.
+	const auto rect = descriptor.rectForName;
+	const auto nameWidth = descriptor.nameWidth;
+	const auto width = descriptor.premium->width();
+	descriptor.rectForName.setWidth(rect.width() - width);
+	const auto other = drawStandardGetWidth(p, std::move(descriptor), true);
+	const auto size = std::min(width, rect.height()) * 5 / 6;
+	Mechagram::PaintBadge(p, QRect(
+		(rect.x()
+			+ std::min(nameWidth + other, rect.width() - width)
+			+ (width - size) / 2),
+		rect.y() + (rect.height() - size) / 2,
+		size,
+		size));
+	return other + width;
+}
+
+int PeerBadge::drawStandardGetWidth(
+		Painter &p,
+		Descriptor &&descriptor,
+		bool skipStar) {
 	Expects(descriptor.customEmojiRepaint != nullptr);
 
 	const auto peer = descriptor.peer;
@@ -258,7 +284,7 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 			|| !emojiStatus);
 	const auto paintEmoji = emojiStatus
 		&& (!paintVerify || descriptor.bothVerifyAndStatus);
-	const auto paintStar = premiumStar && !paintVerify;
+	const auto paintStar = premiumStar && !paintVerify && !skipStar;
 
 	auto result = 0;
 	if (paintEmoji) {

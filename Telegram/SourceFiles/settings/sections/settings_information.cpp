@@ -132,7 +132,7 @@ ComposedBadge::ComposedBadge(
 		nullptr,
 		std::move(animationPaused),
 		kPlayStatusLimit,
-		Info::Profile::BadgeType::Premium) {
+		Info::Profile::BadgeType::Premium | Info::Profile::BadgeType::Plus) {
 	if (hasUnread) {
 		_unread = Badge::CreateUnread(this, rpl::single(
 			rpl::empty

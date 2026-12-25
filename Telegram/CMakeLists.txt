@@ -1411,6 +1411,12 @@ PRIVATE
     main/session/send_as_peers.h
     main/session/session_show.cpp
     main/session/session_show.h
+    mechagram/mechagram_banner.cpp
+    mechagram/mechagram_banner.h
+    mechagram/mechagram_boxes.cpp
+    mechagram/mechagram_boxes.h
+    mechagram/mechagram_plus.cpp
+    mechagram/mechagram_plus.h
     media/audio/media_audio.cpp
     media/audio/media_audio.h
     media/audio/media_audio_edit.cpp

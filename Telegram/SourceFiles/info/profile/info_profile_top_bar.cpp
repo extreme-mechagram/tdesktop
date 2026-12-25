@@ -62,6 +62,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_animation.h"
 #include "lottie/lottie_multi_player.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_banner.h"
+#include "mechagram/mechagram_plus.h"
 #include "menu/menu_mute.h"
 #include "settings/settings_credits_graphics.h"
 #include "settings/sections/settings_information.h"
@@ -300,6 +302,13 @@ TopBar::TopBar(
 	VerifiedContentForPeer(_peer),
 	nullptr,
 	_gifPausedChecker))
+, _plusBadge(std::make_unique<Badge>(
+	this,
+	st::infoPeerBadge,
+	&_peer->session(),
+	PlusContentForPeer(_peer),
+	nullptr,
+	_gifPausedChecker))
 , _hasActions(descriptor.source != Source::Stories
 	&& descriptor.source != Source::Preview
 	&& (_wrap.current() != Wrap::Side || !_peer->isNotificationsUser()))
@@ -406,6 +415,9 @@ TopBar::TopBar(
 
 	_title->setSelectable(true);
 	_title->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
+	if (!_topic) {
+		Mechagram::AddNameOverlay(this, _title.data(), _peer, false);
+	}
 
 	auto badgeUpdates = rpl::producer<rpl::empty_value>();
 	if (_badge) {
@@ -414,7 +426,19 @@ TopBar::TopBar(
 			_badge->updated());
 
 		_badge->setPremiumClickCallback([controller, peer = _peer] {
-			::Settings::ShowEmojiStatusPremium(controller, peer);
+			if (Mechagram::PlusFor(peer) && !peer->emojiStatusId()) {
+				Mechagram::ShowPlusInfo(controller, peer);
+			} else {
+				::Settings::ShowEmojiStatusPremium(controller, peer);
+			}
+		});
+	}
+	if (_plusBadge) {
+		badgeUpdates = rpl::merge(
+			std::move(badgeUpdates),
+			_plusBadge->updated());
+		_plusBadge->setPremiumClickCallback([controller, peer = _peer] {
+			Mechagram::ShowPlusInfo(controller, peer);
 		});
 	}
 	if (_verified) {
@@ -507,6 +531,13 @@ TopBar::TopBar(
 		}
 	}, lifetime());
 
+	rpl::merge(
+		Mechagram::PlusChanges(),
+		Mechagram::BannerChanges(_peer)
+	) | rpl::on_next([=] {
+		updateCollectibleStatus();
+	}, lifetime());
+
 	std::move(
 		descriptor.showFinished
 	) | rpl::take(1) | rpl::on_next([=] {
@@ -561,6 +592,11 @@ void TopBar::adjustColors(const std::optional<QColor> &edgeColor) {
 		: shouldOverrideTitle
 		? std::optional<QColor>(st::groupCallMembersFg->c)
 		: std::nullopt);
+	const auto plus = _topic ? nullptr : Mechagram::PlusFor(_peer);
+	if (plus && plus->colored) {
+		// The running colors are painted over it.
+		_title->setTextColorOverride(QColor(0, 0, 0, 0));
+	}
 	_tabSubtitleOverride = collectible
 		? collectible->textColor
 		: shouldOverrideStatus
@@ -672,8 +708,11 @@ void TopBar::updateCollectibleStatus() {
 	_cachedGradient = QImage();
 	_basePatternImage = QImage();
 	_lastUserpicRect = QRect();
+	const auto banner = this->banner();
 	const auto patternEmojiId = _localPatternEmojiId
 		? *_localPatternEmojiId
+		: banner
+		? DocumentId()
 		: collectible && collectible->patternDocumentId
 		? collectible->patternDocumentId
 		: _peer->profileBackgroundEmojiId();
@@ -697,6 +736,9 @@ void TopBar::updateCollectibleStatus() {
 		_pinnedToTopGifts.clear();
 	}
 	const auto verifiedFg = [&]() -> std::optional<QColor> {
+		if (banner) {
+			return Ui::BlendColors(banner->edge, Qt::black, 0.2);
+		}
 		if (collectible) {
 			return Ui::BlendColors(
 				collectible->edgeColor,
@@ -741,6 +783,8 @@ void TopBar::updateCollectibleStatus() {
 		? std::optional<QColor>(collectible->edgeColor)
 		: (colorProfile && !colorProfile->bg.empty())
 		? std::optional<QColor>(colorProfile->bg.front())
+		: banner
+		? std::optional<QColor>(banner->edge)
 		: std::nullopt);
 }
 
@@ -1698,11 +1742,20 @@ void TopBar::setLocalEmojiStatusId(EmojiStatusId emojiStatusId) {
 	updateCollectibleStatus();
 }
 
+const Mechagram::Banner *TopBar::banner() const {
+	return (_source == Source::Preview
+		|| _topic
+		|| _localColorProfileIndex
+		|| _localCollectible)
+		? nullptr
+		: Mechagram::BannerFor(_peer);
+}
+
 std::optional<Data::ColorProfileSet> TopBar::effectiveColorProfile() const {
 	return _localColorProfileIndex
 		? _peer->session().api().peerColors().colorProfileFor(
 			*_localColorProfileIndex)
-		: _source == Source::Preview
+		: (_source == Source::Preview || banner())
 		? std::nullopt
 		: _peer->session().api().peerColors().colorProfileFor(_peer);
 }
@@ -1711,7 +1764,7 @@ auto TopBar::effectiveCollectible() const
 -> std::shared_ptr<Data::EmojiStatusCollectible> {
 	return _localCollectible
 		? _localCollectible
-		: _localColorProfileIndex
+		: (_localColorProfileIndex || banner())
 		? nullptr
 		: _peer->emojiStatusId().collectible;
 }
@@ -1826,6 +1879,7 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	const auto verifiedWidget = _verified ? _verified->widget() : nullptr;
 	const auto badgeWidget = _badge ? _badge->widget() : nullptr;
 	const auto botVerifyWidget = _botVerify ? _botVerify->widget() : nullptr;
+	const auto plusWidget = _plusBadge ? _plusBadge->widget() : nullptr;
 	auto badgesWidth = 0;
 	if (verifiedWidget) {
 		badgesWidth += verifiedWidget->width();
@@ -1836,7 +1890,10 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	if (botVerifyWidget) {
 		badgesWidth += botVerifyWidget->width();
 	}
-	if (verifiedWidget || badgeWidget) {
+	if (plusWidget) {
+		badgesWidth += plusWidget->width();
+	}
+	if (verifiedWidget || badgeWidget || plusWidget) {
 		badgesWidth += st::infoVerifiedCheckPosition.x();
 	}
 	const auto titleWidth = width()
@@ -1867,7 +1924,10 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	if (badgeWidget) {
 		totalElementsWidth += badgeWidget->width();
 	}
-	if (verifiedWidget || badgeWidget) {
+	if (plusWidget) {
+		totalElementsWidth += plusWidget->width();
+	}
+	if (verifiedWidget || badgeWidget || plusWidget) {
 		totalElementsWidth += st::infoVerifiedCheckPosition.x();
 	}
 	totalElementsWidth += botVerifySkip;
@@ -1893,6 +1953,14 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	if (_verified) {
 		_verified->move(
 			badgeLeft + (badgeWidget ? badgeWidget->width() : 0),
+			badgeTop,
+			badgeBottom);
+	}
+	if (_plusBadge) {
+		_plusBadge->move(
+			(badgeLeft
+				+ (badgeWidget ? badgeWidget->width() : 0)
+				+ (verifiedWidget ? verifiedWidget->width() : 0)),
 			badgeTop,
 			badgeBottom);
 	}
@@ -2715,6 +2783,7 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+	const auto plusScope = Mechagram::PaintScope(this);
 	const auto geometry = userpicGeometry();
 
 	if (_hasGradientBg && _cachedGradient.isNull()) {
@@ -2741,7 +2810,30 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				offset);
 		}
 	}
-	if (!_hasGradientBg) {
+	if (const auto banner = this->banner()) {
+		p.save();
+		if (_roundEdges) {
+			if (_cachedClipPath.isEmpty()) {
+				const auto radius = st::boxRadius;
+				_cachedClipPath.addRoundedRect(
+					rect() + QMargins{ 0, 0, 0, radius + 1 },
+					radius,
+					radius);
+			}
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setClipPath(_cachedClipPath);
+		}
+		Mechagram::PaintBanner(
+			p,
+			*banner,
+			QSize(width(), std::max(height(), maximumHeight())));
+		// A folded header has the name over the light part.
+		const auto folded = 1. - _progress.current();
+		if (folded > 0.) {
+			p.fillRect(rect(), anim::with_alpha(Qt::black, 0.4 * folded));
+		}
+		p.restore();
+	} else if (!_hasGradientBg) {
 		paintEdges(p);
 	} else {
 		const auto x = (width()
@@ -2779,6 +2871,9 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	if (clipBounds.intersects(geometry)) {
 		paintUserpic(p, geometry);
 		paintStoryOutline(p, geometry);
+	}
+	if (!_topicIconView) {
+		Mechagram::PaintFrameFor(p, _peer, geometry);
 	}
 
 	paintTabSubtitle(p);
@@ -3288,6 +3383,10 @@ void TopBar::setupPinnedToTopGifts(
 void TopBar::setupNewGifts(
 		not_null<Window::SessionController*> controller,
 		const std::vector<Data::SavedStarGift> &gifts) {
+	if (banner()) {
+		// Only the picture is in the header then.
+		return;
+	}
 	const auto emojiStatusId = _peer->emojiStatusId().collectible
 		? _peer->emojiStatusId().collectible->id
 		: CollectibleId(0);

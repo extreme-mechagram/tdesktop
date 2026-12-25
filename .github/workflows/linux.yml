@@ -2,6 +2,10 @@ name: Linux.
 
 on:
   workflow_dispatch:
+    inputs:
+      check:
+        description: "Only compile these files (a regular expression)"
+        default: ""
   push:
     paths-ignore:
       - 'docs/**'
@@ -53,7 +57,8 @@ jobs:
           - ""
 
     env:
-      UPLOAD_ARTIFACT: "true"
+      CHECK_FILES: ${{ inputs.check }}
+      UPLOAD_ARTIFACT: ${{ inputs.check && 'false' || 'true' }}
       ONLY_CACHE: "false"
       IMAGE_TAG: tdesktop:centos_env
 
@@ -126,8 +131,35 @@ jobs:
           key: ${{ runner.OS }}-tdesktop-${{ matrix.defines || 'null' }}-${{ github.run_id }}
           restore-keys: ${{ runner.OS }}-tdesktop-${{ matrix.defines || 'null' }}-
 
+      - name: Quick check.
+        if: env.CHECK_FILES != ''
+        run: |
+          cat > check.sh <<'EOS'
+          set -e
+          cd Telegram
+          ./configure.sh "$@"
+          cd ../out
+          ninja -f build-Debug.ninja -t targets all | sed -n 's/^\(.*\/Telegram\.dir\/.*\.cpp\.o\): .*/\1/p' | grep -E "$CHECK_FILES" > /tmp/objects
+          wc -l /tmp/objects
+          ninja -f build-Debug.ninja -k 0 $(cat /tmp/objects)
+          EOS
+          docker run --rm \
+          -u $(id -u) \
+          -v $PWD:/usr/src/tdesktop \
+          -e CONFIG=Debug \
+          -e CHECK_FILES \
+          $IMAGE_TAG \
+          bash /usr/src/tdesktop/check.sh \
+          -D CMAKE_CONFIGURATION_TYPES=Debug \
+          -D CMAKE_C_FLAGS_DEBUG="-O0" \
+          -D CMAKE_CXX_FLAGS_DEBUG="-O0" \
+          -D CMAKE_COMPILE_WARNING_AS_ERROR=ON \
+          -D TDESKTOP_API_TEST=ON \
+          -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF \
+          -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF
+
       - name: Telegram Desktop build.
-        if: env.ONLY_CACHE == 'false'
+        if: env.ONLY_CACHE == 'false' && env.CHECK_FILES == ''
         run: |
           DEFINE=""
           if [ -n "${{ matrix.defines }}" ]; then
@@ -184,7 +216,7 @@ jobs:
           key: ${{ steps.cache-tdesktop.outputs.cache-primary-key }}
 
       - name: Check.
-        if: env.ONLY_CACHE == 'false'
+        if: env.ONLY_CACHE == 'false' && env.CHECK_FILES == ''
         run: |
           filePath="out/Debug/Telegram"
           if test -f "$filePath"; then

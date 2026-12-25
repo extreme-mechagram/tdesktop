@@ -88,6 +88,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/call_delayed.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
 #include "iv/iv_rich_message_html_export.h"
@@ -1424,6 +1425,7 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 	}
 
 	Painter p(this);
+	const auto plusScope = Mechagram::PaintScope(this);
 	auto clip = e->rect();
 
 	if (_thanosController) {
@@ -1747,6 +1749,11 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 					width(),
 					st::msgPhotoSize,
 					context.paused);
+				Mechagram::PaintFrameFor(p, from, QRect(
+					st::historyPhotoLeft,
+					userpicTop,
+					st::msgPhotoSize,
+					st::msgPhotoSize));
 			} else if (const auto info = item->displayHiddenSenderInfo()) {
 				if (info->customUserpic.empty()) {
 					info->emptyUserpic.paintCircle(

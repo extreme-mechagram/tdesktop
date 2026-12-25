@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "storage/localstorage.h"
 #include "support/support_helper.h"
 #include "ui/empty_userpic.h"
@@ -549,6 +550,34 @@ void PaintRow(
 				&& !item->isEmpty()));
 	}
 
+	if (from && !(flags
+		& (Flag::SavedMessages
+			| Flag::RepliesMessages
+			| Flag::HiddenAuthor
+			| Flag::MyNotes))) {
+		const auto photo = QRect(
+			context.st->padding.left(),
+			context.st->padding.top(),
+			context.st->photoSize,
+			context.st->photoSize);
+		const auto user = from->asUser();
+		auto online = QRectF();
+		if (user
+			&& (flags & Flag::AllowUserOnline)
+			&& Data::IsUserOnline(user)) {
+			const auto size = st::dialogsOnlineBadgeSize;
+			const auto &skip = st::dialogsOnlineBadgeSkip;
+			const auto stroke = st::dialogsOnlineBadgeStroke / 2.;
+			online = QRectF(
+				photo.x() + photo.width() - skip.x() - size,
+				photo.y() + photo.height() - skip.y() - size,
+				size,
+				size
+			).marginsAdded({ stroke, stroke, stroke, stroke });
+		}
+		Mechagram::PaintFrameFor(p, from, photo, online);
+	}
+
 	const auto nameleft = context.st->nameLeft;
 	if (context.topicsExpanded > 0.) {
 		PaintExpandedTopicsBar(p, context.topicsExpanded);
@@ -957,11 +986,26 @@ void PaintRow(
 			: context.selected
 			? st::dialogsNameFgOver
 			: st::dialogsNameFg);
-		rowName.draw(p, {
-			.position = rectForName.topLeft(),
-			.availableWidth = rectForName.width(),
-			.elisionLines = 1,
-		});
+		const auto paintName = [&](Painter &to) {
+			rowName.draw(to, {
+				.position = rectForName.topLeft(),
+				.availableWidth = rectForName.width(),
+				.elisionLines = 1,
+			});
+		};
+		if (context.active
+			|| !Mechagram::PaintNameFor(
+				p,
+				from,
+				QRect(
+					rectForName.topLeft(),
+					QSize(
+						std::min(rowName.maxWidth(), rectForName.width()),
+						st::semiboldFont->height)),
+				rowName.toString(),
+				paintName)) {
+			paintName(p);
+		}
 		if (drawMuteIcon) {
 			const auto &muteIcon = ThreeStateIcon(
 				st::dialogsMuteIcon,

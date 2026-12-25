@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/text/text_custom_emoji.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "styles/style_info.h"
 
 namespace Info::Profile {
@@ -28,6 +29,7 @@ namespace {
 
 [[nodiscard]] bool HasPremiumClick(const Badge::Content &content) {
 	return content.badge == BadgeType::Premium
+		|| content.badge == BadgeType::Plus
 		|| (content.badge == BadgeType::Verified && content.emojiStatusId);
 }
 
@@ -93,6 +95,8 @@ void Badge::setContent(Content content) {
 				return tr::lng_profile_bot_emoji_status_access(tr::now);
 			}
 			return tr::lng_premium_summary_title(tr::now);
+		case BadgeType::Plus:
+			return u"Mechagram Premium"_q;
 		case BadgeType::Scam:
 			return tr::lng_scam_badge(tr::now);
 		case BadgeType::Fake:
@@ -180,6 +184,14 @@ void Badge::setContent(Content content) {
 			}
 		}, _view->lifetime());
 	} break;
+	case BadgeType::Plus: {
+		const auto &icon = st().premium;
+		_view->resize(icon.width(), icon.height());
+		_view->paintRequest() | rpl::on_next([=, check = _view.data()] {
+			auto p = QPainter(check);
+			Mechagram::PaintBadge(p, check->rect());
+		}, _view->lifetime());
+	} break;
 	case BadgeType::Scam:
 	case BadgeType::Fake:
 	case BadgeType::Direct: {
@@ -249,6 +261,7 @@ void Badge::move(int left, int top, int bottom) {
 	const auto &style = st();
 	const auto star = !_emojiStatus
 		&& (_content.badge == BadgeType::Premium
+			|| _content.badge == BadgeType::Plus
 			|| _content.badge == BadgeType::Verified);
 	const auto fake = !_emojiStatus && !star;
 	const auto skip = fake ? 0 : style.position.x();
@@ -278,8 +291,12 @@ rpl::producer<Badge::Content> BadgeContentForPeer(not_null<PeerData*> peer) {
 	const auto statusOnlyForPremium = peer->isUser();
 	return rpl::combine(
 		BadgeValue(peer),
-		EmojiStatusIdValue(peer)
-	) | rpl::map([=](BadgeType badge, EmojiStatusId emojiStatusId) {
+		EmojiStatusIdValue(peer),
+		Mechagram::PlusValue(peer)
+	) | rpl::map([=](
+			BadgeType badge,
+			EmojiStatusId emojiStatusId,
+			bool plus) {
 		if (emojiStatusId.collectible && (badge == BadgeType::Verified)) {
 			return Badge::Content{ BadgeType::Premium, emojiStatusId };
 		}
@@ -291,7 +308,23 @@ rpl::producer<Badge::Content> BadgeContentForPeer(not_null<PeerData*> peer) {
 		} else if (emojiStatusId && badge == BadgeType::None) {
 			badge = BadgeType::Premium;
 		}
+		if (plus && !emojiStatusId && badge == BadgeType::Premium) {
+			badge = BadgeType::Plus;
+		}
 		return Badge::Content{ badge, emojiStatusId };
+	});
+}
+
+rpl::producer<Badge::Content> PlusContentForPeer(not_null<PeerData*> peer) {
+	return rpl::combine(
+		BadgeContentForPeer(peer),
+		Mechagram::PlusValue(peer)
+	) | rpl::map([=](Badge::Content content, bool plus) {
+		return Badge::Content{
+			.badge = (plus && content.badge != BadgeType::Plus)
+				? BadgeType::Plus
+				: BadgeType::None,
+		};
 	});
 }
 

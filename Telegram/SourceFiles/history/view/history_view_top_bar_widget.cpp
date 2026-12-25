@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "mtproto/mtproto_config.h"
 #include "lang/lang_keys.h"
 #include "core/shortcuts.h"
@@ -678,11 +679,26 @@ void TopBarWidget::paintTopBar(Painter &p) {
 		namewidth -= badgeWidth;
 
 		p.setPen(st::dialogsNameFg);
-		_title.draw(p, {
-			.position = { nameleft, nametop },
-			.availableWidth = namewidth,
-			.elisionLines = 1,
-		});
+		const auto paintTitle = [&](Painter &to) {
+			_title.draw(to, {
+				.position = { nameleft, nametop },
+				.availableWidth = namewidth,
+				.elisionLines = 1,
+			});
+		};
+		const auto plusScope = Mechagram::PaintScope(this);
+		if (!Mechagram::PaintNameFor(
+				p,
+				namePeer,
+				QRect(
+					nameleft,
+					nametop,
+					std::min(_title.maxWidth(), namewidth),
+					st::msgNameStyle.font->height),
+				_title.toString(),
+				paintTitle)) {
+			paintTitle(p);
+		}
 
 		p.setFont(st::dialogsTextFont);
 		if (!paintConnectingState(p, statusleft, statustop, width())

@@ -45,6 +45,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "mechagram/mechagram_boxes.h"
+#include "mechagram/mechagram_plus.h"
 #include "settings/settings_builder.h"
 #include "settings/cloud_password/settings_cloud_password_input.h"
 #include "settings/sections/settings_advanced.h"
@@ -156,7 +158,7 @@ Cover::Cover(
 			Window::GifPauseReason::Layer);
 	},
 	0, // customStatusLoopsLimit
-	Info::Profile::BadgeType::Premium)
+	Info::Profile::BadgeType::Premium | Info::Profile::BadgeType::Plus)
 , _userpic(
 	this,
 	controller,
@@ -193,6 +195,8 @@ Cover::Cover(
 
 	initViewers();
 	setupChildGeometry();
+	Mechagram::AddFrameOverlay(this, _userpic.data(), _user);
+	Mechagram::AddNameOverlay(this, _name.data(), _user);
 
 	_userpic->switchChangePhotoOverlay(_user->isSelf(), [=](
 			Ui::UserpicButton::ChosenImage chosen) {
@@ -551,6 +555,32 @@ void BuildPremiumSection(SectionBuilder &builder) {
 		.shown = session->credits().tonBalanceValue(
 		) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
 	});
+
+	builder.addButton({
+		.id = u"main/mechagram_premium"_q,
+		.title = rpl::single(u"Mechagram Premium"_q),
+		.icon = { &st::menuIconPremium },
+		.onClick = [=] { Mechagram::ShowPlusBox(controller); },
+		.keywords = { u"mechagram"_q, u"premium"_q },
+	});
+
+	builder.addButton({
+		.id = u"main/mechagram_quests"_q,
+		.title = rpl::single(u"Задания"_q),
+		.icon = { &st::menuIconStarRefShare },
+		.onClick = [=] { Mechagram::ShowQuestsBox(controller); },
+		.keywords = { u"quests"_q, u"stars"_q },
+	});
+
+	if (Mechagram::FeaturesEnabled(session)) {
+		builder.addButton({
+			.id = u"main/mechagram_market"_q,
+			.title = rpl::single(u"Mechagram Market"_q),
+			.icon = { &st::menuIconGiftPremium },
+			.onClick = [=] { Mechagram::ShowMarket(controller); },
+			.keywords = { u"market"_q, u"gifts"_q },
+		});
+	}
 
 	builder.addButton({
 		.id = u"main/mechagram_gifts"_q,

@@ -54,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "window/window_peer_menu.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "media/player/media_player_instance.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
@@ -2577,6 +2578,7 @@ void ListWidget::paintEvent(QPaintEvent *e) {
 	} else if (_translateTracker) {
 		_translateTracker->startBunch();
 	}
+	const auto plusScope = Mechagram::PaintScope(this);
 	const auto metricsStale = _readMetricsTracker
 		&& base::take(_readMetricsStale);
 	if (metricsStale) {
@@ -2799,6 +2801,11 @@ void ListWidget::paintUserpics(
 					userpicTop,
 					view->width(),
 					st::msgPhotoSize);
+				Mechagram::PaintFrameFor(p, from, QRect(
+					st::historyPhotoLeft,
+					userpicTop,
+					st::msgPhotoSize,
+					st::msgPhotoSize));
 			} else if (const auto info = item->displayHiddenSenderInfo()) {
 				if (info->customUserpic.empty()) {
 					info->emptyUserpic.paintCircle(

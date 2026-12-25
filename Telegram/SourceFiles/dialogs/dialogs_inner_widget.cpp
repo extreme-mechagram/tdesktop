@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "apiwrap.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_plus.h"
 #include "main/main_session_settings.h"
 #include "menu/menu_sponsored.h"
 #include "window/notifications_manager.h"
@@ -1006,6 +1007,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 	if (!_savedSublists && _controller->contentOverlapped(this, e)) {
 		return;
 	}
+	const auto plusScope = Mechagram::PaintScope(this);
 	const auto activeEntry = _controller->activeChatEntryCurrent();
 	const auto videoPaused = _controller->isGifPausedAtLeastFor(
 		Window::GifPauseReason::Any);
@@ -1089,7 +1091,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			&& !context.rightButton
 			&& !expanding
 			&& !childListShown.shown
-			&& (fullWidth > 0);
+			&& (fullWidth > 0)
+			&& !(history && Mechagram::PlusFor(history->peer));
 		if (cacheAllowed && _rowsScrollCache.hasFresh(cacheKey, cacheSize)) {
 			context.topicsExpanded = 0.;
 			context.active = false;
