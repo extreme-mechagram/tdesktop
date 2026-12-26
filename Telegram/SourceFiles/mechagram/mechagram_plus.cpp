@@ -477,15 +477,19 @@ struct SignedData {
 }
 
 [[nodiscard]] QByteArray ExtractSignedData(const QString &url) {
-	const auto parts = url.mid(url.indexOf('#') + 1).split('&');
+	// Our server puts it in the query, Telegram puts it in the fragment.
 	const auto prefix = u"tgWebAppData="_q;
-	for (const auto &part : parts) {
-		if (part.startsWith(prefix)) {
-			return QByteArray::fromPercentEncoding(
-				part.mid(prefix.size()).toLatin1());
-		}
+	const auto found = url.indexOf(prefix);
+	if (found < 0) {
+		return QByteArray();
 	}
-	return QByteArray();
+	const auto from = found + prefix.size();
+	auto till = from;
+	while (till < url.size() && url[till] != '&' && url[till] != '#') {
+		++till;
+	}
+	return QByteArray::fromPercentEncoding(
+		url.mid(from, till - from).toLatin1());
 }
 
 void WithSignedData(
