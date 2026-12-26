@@ -2345,6 +2345,8 @@ if (MSVC)
     PRIVATE
         delayimp
     )
+    # Qt6Network looks names up with DnsQueryEx
+    target_link_libraries(Telegram PRIVATE dnsapi)
     target_link_options(Telegram
     PRIVATE
         /DELAYLOAD:secur32.dll
