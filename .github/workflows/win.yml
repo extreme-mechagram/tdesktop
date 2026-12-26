@@ -128,6 +128,10 @@ jobs:
         run: |
           $buildOutput = Join-Path $env:TBUILD "$env:REPO_NAME/out"
           New-Item -ItemType Directory -Path $buildOutput -Force | Out-Null
+          # Takes about an hour, so only when the disk is small.
+          $free = (Get-Item $buildOutput).PSDrive.Free
+          Write-Host "Free: $([math]::Round($free / 1GB)) GB"
+          if ($free -gt 100GB) { exit 0 }
           foreach ($directory in @($buildOutput, $env:LibrariesPath)) {
             compact.exe /C "/S:$directory" /I /Q
             if ($LASTEXITCODE -ne 0) { throw "NTFS compression failed for $directory" }
@@ -146,7 +150,7 @@ jobs:
 
       - name: Build Telegram
         env:
-          _CL_: /MP1
+          _CL_: /MP2
         run: |
           cd "%TBUILD%\%REPO_NAME%"
           cmake --build out --config Release --parallel 1 -- /bl:mechagram-build.binlog
