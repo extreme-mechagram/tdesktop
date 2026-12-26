@@ -128,22 +128,26 @@ jobs:
         run: |
           $buildOutput = Join-Path $env:TBUILD "$env:REPO_NAME/out"
           New-Item -ItemType Directory -Path $buildOutput -Force | Out-Null
-          # Takes about an hour, so only when the disk is small.
+          # An empty directory only gets the mark; new files in it are compressed as they are written.
+          # The libraries take about an hour, so only when the disk is small.
           $free = (Get-Item $buildOutput).PSDrive.Free
           Write-Host "Free: $([math]::Round($free / 1GB)) GB"
-          if ($free -gt 100GB) { exit 0 }
-          foreach ($directory in @($buildOutput, $env:LibrariesPath)) {
+          $directories = @($buildOutput)
+          if ($free -lt 100GB) { $directories += $env:LibrariesPath }
+          foreach ($directory in $directories) {
             compact.exe /C "/S:$directory" /I /Q
             if ($LASTEXITCODE -ne 0) { throw "NTFS compression failed for $directory" }
           }
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, Free, Used
 
+      # No debug information: it takes more than 200 GB here and is not shipped.
       - name: Configure CMake
         run: |
           cd "%TBUILD%\%REPO_NAME%\Telegram"
           call configure.bat x64 qt6 ^
             -D TDESKTOP_API_TEST=ON ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
             -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
