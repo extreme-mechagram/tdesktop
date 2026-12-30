@@ -65,6 +65,10 @@ void Star::setGolden(bool golden) {
 #endif
 }
 
+void Star::setMechagram(bool mechagram) {
+	_mechagram = mechagram;
+}
+
 void Star::setShownProgress(float64 progress) {
 	progress = std::clamp(progress, 0., 1.);
 	if (_opacity == progress) {
@@ -146,6 +150,7 @@ void Star::ensureSurface() {
 	}
 	auto renderer = std::make_unique<StarRenderer>();
 	_renderer = renderer.get();
+	_renderer->setMechagram(_mechagram);
 	_renderer->setGolden(_golden);
 	if (_gradient1.isValid() && _gradient2.isValid()) {
 		_renderer->setColors(_gradient1, _gradient2);

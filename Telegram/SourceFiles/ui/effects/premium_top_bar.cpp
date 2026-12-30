@@ -129,6 +129,7 @@ TopBar::TopBar(
 	if (descriptor.use3dStar && Star::Supported()) {
 		_star3d = CreateChild<Star>(this);
 		_star3dGolden = descriptor.star3dGolden;
+		_star3d->setMechagram(descriptor.mechagram);
 		if (_star3dGolden) {
 			_star3d->setGolden(true);
 		}
@@ -224,6 +225,9 @@ TopBar::TopBar(
 				? (*descriptor.gradientStops)
 				: Ui::Premium::ButtonGradientStops()));
 			_ministars.setColorOverride(descriptor.gradientStops);
+		}
+		if (descriptor.mechagram && !_star3d) {
+			_dollar = ScaleTo(QImage(u":/gui/art/mechagram_mark.png"_q));
 		}
 		if (_star3d) {
 			if (_star3dGolden) {

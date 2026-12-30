@@ -23,6 +23,7 @@ namespace Mechagram {
 [[nodiscard]] bool FeaturesEnabled(not_null<Main::Session*> session);
 
 void ShowPlusBox(not_null<Window::SessionController*> controller);
+void ShowPlusStyleBox(not_null<Window::SessionController*> controller);
 void ShowPlusInfoBox(
 	not_null<Window::SessionController*> controller,
 	const QString &name);

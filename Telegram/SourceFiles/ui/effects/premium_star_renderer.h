@@ -42,6 +42,7 @@ public:
 	void setState(State state);
 	void setColors(QColor gradient1, QColor gradient2);
 	void setGolden(bool golden);
+	void setMechagram(bool mechagram); // Before the first frame.
 
 	void initialize(
 		QRhi *rhi,
@@ -78,6 +79,7 @@ private:
 	int _vertexCount = 0;
 	State _state;
 	bool _golden = false;
+	bool _mechagram = false;
 	std::array<float, 3> _gradient1 = { { 1.f, 1.f, 1.f } };
 	std::array<float, 3> _gradient2 = { { 0.8902f, 0.9255f, 0.9804f } };
 

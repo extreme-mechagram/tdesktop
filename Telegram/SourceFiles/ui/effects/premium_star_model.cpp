@@ -13,9 +13,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Ui::Premium {
 
-StarModel LoadStarModel() {
+StarModel LoadStarModel(bool mechagram) {
 	auto mesh = LoadObject3dMesh(
-		u":/gui/art/premium/star.binobj"_q,
+		(mechagram
+			? u":/gui/art/premium/mechagram_logo.binobj"_q
+			: u":/gui/art/premium/star.binobj"_q),
 		1.f,
 		true);
 	auto result = StarModel();

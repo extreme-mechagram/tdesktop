@@ -20,6 +20,6 @@ struct StarModel {
 	}
 };
 
-[[nodiscard]] StarModel LoadStarModel();
+[[nodiscard]] StarModel LoadStarModel(bool mechagram = false);
 
 } // namespace Ui::Premium

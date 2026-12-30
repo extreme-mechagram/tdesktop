@@ -29,6 +29,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mechagram/mechagram_banner.h"
+#include "mechagram/mechagram_boxes.h"
+#include "mechagram/mechagram_plus.h"
 #include "settings/sections/settings_main.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
@@ -69,6 +72,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_settings.h"
 #include "styles/style_settings_premium.h"
 #include "styles/style_widgets.h"
+
+#include <QtCore/QDateTime>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QLocale>
 
 namespace Settings {
 namespace {
@@ -216,12 +224,66 @@ struct Data {
 
 } // namespace Ref
 
+[[nodiscard]] bool IsMechagram(const QString &ref) {
+	return (ref == u"mechagram"_q);
+}
+
+struct MechagramPlan {
+	QString error;
+	QString buy;
+	int64 expires = 0;
+	int price = 199;
+	bool active = false;
+	bool loaded = false;
+
+	[[nodiscard]] bool canBuy() const {
+		return !buy.isEmpty();
+	}
+	friend inline bool operator==(
+		const MechagramPlan &,
+		const MechagramPlan &) = default;
+};
+
+[[nodiscard]] TextWithEntities MechagramStatus(const MechagramPlan &plan) {
+	if (!plan.error.isEmpty()) {
+		return { plan.error };
+	} else if (plan.active) {
+		const auto till = QLocale(QLocale::Russian).toString(
+			QDateTime::fromSecsSinceEpoch(plan.expires).date(),
+			u"d MMMM yyyy"_q);
+		return TextWithEntities{ u"Подписка действует до "_q }
+			.append(tr::bold(till))
+			.append('.');
+	} else if (plan.loaded && !plan.canBuy()) {
+		return tr::bold(u"Подписка скоро появится в продаже."_q)
+			.append(u" Украшения уже можно примерить."_q);
+	}
+	return tr::bold(u"Выделите свой профиль"_q)
+		.append(u" и получайте "_q)
+		.append(tr::bold(u"звёзды каждый день"_q))
+		.append(u" с подпиской "_q)
+		.append(tr::bold(u"Mechagram Premium"_q))
+		.append('.');
+}
+
+[[nodiscard]] QString MechagramButton(const MechagramPlan &plan) {
+	return !plan.canBuy()
+		? (plan.active
+			? u"Настроить оформление"_q
+			: u"Примерить украшения"_q)
+		: plan.active
+		? u"Продлить за %1 ₽"_q.arg(plan.price)
+		: u"Подключить за %1 ₽ в месяц"_q.arg(plan.price);
+}
+
 struct Entry {
 	const style::icon *icon;
 	rpl::producer<QString> title;
 	rpl::producer<QString> description;
 	PremiumFeature section = PremiumFeature::DoubleLimits;
 	bool newBadge = false;
+	Fn<void(not_null<Window::SessionController*>)> action;
+	bool still = false; // Nothing to open.
 };
 
 struct PremiumState {
@@ -229,6 +291,8 @@ struct PremiumState {
 	Fn<void(bool)> setPaused;
 	std::shared_ptr<Ui::RadiobuttonGroup> radioGroup;
 	base::flat_map<QString, QPointer<Ui::AbstractButton>> featureButtons;
+	std::shared_ptr<rpl::variable<MechagramPlan>> plan
+		= std::make_shared<rpl::variable<MechagramPlan>>();
 
 };
 
@@ -509,6 +573,56 @@ void SendAppLog(
 			data
 		))
 	)).send();
+}
+
+[[nodiscard]] std::vector<Entry> MechagramEntries() {
+	const auto style = [](not_null<Window::SessionController*> controller) {
+		::Mechagram::ShowPlusStyleBox(controller);
+	};
+	auto result = std::vector<Entry>();
+	const auto add = [&](
+			const style::icon &icon,
+			const QString &title,
+			const QString &description,
+			Fn<void(not_null<Window::SessionController*>)> action) {
+		auto entry = Entry();
+		entry.icon = &icon;
+		entry.title = rpl::single(title);
+		entry.description = rpl::single(description);
+		entry.still = !action;
+		entry.action = std::move(action);
+		result.push_back(std::move(entry));
+	};
+	add(
+		st::settingsPremiumIconStories,
+		u"Рамка аватарки"_q,
+		u"Живые рамки вокруг фото: их видно в чатах и в профиле."_q,
+		style);
+	add(
+		st::settingsPremiumIconPeerColors,
+		u"Цвет ника"_q,
+		u"Переливающийся ник: готовые цвета или свои."_q,
+		style);
+	add(
+		st::settingsPremiumIconWallpapers,
+		u"Баннер профиля"_q,
+		u"Своя картинка в шапке профиля."_q,
+		[](not_null<Window::SessionController*> controller) {
+			::Mechagram::ShowBannerBox(
+				controller,
+				controller->session().user());
+		});
+	add(
+		st::settingsPremiumIconStatus,
+		u"Значок у ника"_q,
+		u"Логотип Mechagram рядом с именем."_q,
+		nullptr);
+	add(
+		st::settingsPremiumIconStar,
+		u"50 звёзд каждый день"_q,
+		u"Приходят на баланс сами, пока действует подписка."_q,
+		nullptr);
+	return result;
 }
 
 [[nodiscard]] QString ResolveRef(const QString &ref) {
@@ -1139,6 +1253,39 @@ void SetupSubscriptionOptions(
 	) | rpl::map([](bool value) { return !value; }), anim::type::instant);
 }
 
+void SetupMechagramPlan(
+		not_null<Ui::VerticalLayout*> container,
+		std::shared_ptr<PremiumState> state) {
+	const auto wrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	wrap->toggle(false, anim::type::instant);
+	Ui::AddSkip(container, TopTransitionSkip() * 2);
+
+	state->plan->value(
+	) | rpl::filter([](const MechagramPlan &plan) {
+		return plan.loaded;
+	}) | rpl::take(1) | rpl::on_next([=](const MechagramPlan &plan) {
+		const auto content = wrap->entity();
+		auto option = Data::PremiumSubscriptionOption();
+		option.months = 1;
+		option.duration = u"1 месяц"_q;
+		option.costPerYear = u"%1 ₽"_q.arg(plan.price);
+		option.currency = u"RUB"_q;
+		Ui::AddSkip(content, st::settingsPremiumOptionsPadding.top());
+		Ui::Premium::AddGiftOptions(
+			content,
+			state->radioGroup,
+			{ option },
+			st::premiumSubscriptionOption,
+			true);
+		Ui::AddSkip(content, st::settingsPremiumOptionsPadding.bottom());
+		Ui::AddDivider(content);
+		wrap->toggle(true, anim::type::instant);
+	}, wrap->lifetime());
+}
+
 void AddSummaryPremium(
 		not_null<Ui::VerticalLayout*> content,
 		not_null<Window::SessionController*> controller,
@@ -1215,23 +1362,34 @@ void AddSummaryPremium(
 		) | rpl::on_next([=, padding = titlePadding.top()](int top) {
 			button->moveToLeft(0, top - padding);
 		}, button->lifetime());
-		const auto arrow = Ui::CreateChild<Ui::IconButton>(
-			button,
-			st::backButton);
-		arrow->setIconOverride(
-			&st::settingsPremiumArrow,
-			&st::settingsPremiumArrowOver);
-		arrow->setAttribute(Qt::WA_TransparentForMouseEvents);
-		button->sizeValue(
-		) | rpl::on_next([=](const QSize &s) {
-			const auto &point = st::settingsPremiumArrowShift;
-			arrow->moveToRight(
-				-point.x(),
-				point.y() + (s.height() - arrow->height()) / 2);
-		}, arrow->lifetime());
+		if (entry.still) {
+			button->setAttribute(Qt::WA_TransparentForMouseEvents);
+		} else {
+			const auto arrow = Ui::CreateChild<Ui::IconButton>(
+				button,
+				st::backButton);
+			arrow->setIconOverride(
+				&st::settingsPremiumArrow,
+				&st::settingsPremiumArrowOver);
+			arrow->setAttribute(Qt::WA_TransparentForMouseEvents);
+			button->sizeValue(
+			) | rpl::on_next([=](const QSize &s) {
+				const auto &point = st::settingsPremiumArrowShift;
+				arrow->moveToRight(
+					-point.x(),
+					point.y() + (s.height() - arrow->height()) / 2);
+			}, arrow->lifetime());
+		}
 
 		const auto section = entry.section;
-		button->setClickedCallback([=] { buttonCallback(section); });
+		const auto action = entry.action;
+		button->setClickedCallback([=] {
+			if (action) {
+				action(controller);
+			} else {
+				buttonCallback(section);
+			}
+		});
 
 		if (state) {
 			state->featureButtons[key] = button;
@@ -1251,6 +1409,15 @@ void AddSummaryPremium(
 			icons.push_back(entry.icon);
 			addRow(key, entry);
 		};
+
+		if (IsMechagram(ref)) {
+			auto index = 0;
+			for (auto &entry : MechagramEntries()) {
+				processEntry(
+					u"mechagram_%1"_q.arg(index++),
+					entry);
+			}
+		}
 
 		for (const auto &key : mtpOrder) {
 			auto it = entryMap.find(key);
@@ -1307,14 +1474,28 @@ void BuildPremiumSectionContent(
 
 	if (controller && state) {
 		builder.add([controller, state](const WidgetContext &ctx) {
-			SetupSubscriptionOptions(
-				ctx.container,
-				controller,
-				state->ref,
-				state->radioGroup);
+			const auto mechagram = IsMechagram(state->ref);
+			if (mechagram) {
+				SetupMechagramPlan(ctx.container, state);
+			} else {
+				SetupSubscriptionOptions(
+					ctx.container,
+					controller,
+					state->ref,
+					state->radioGroup);
+			}
 
-			auto buttonCallback = [controller](PremiumFeature section) {
-				ShowPremiumPreviewToBuy(controller, section, nullptr);
+			auto buttonCallback = [=](PremiumFeature section) {
+				if (mechagram) {
+					// It is bought in its own way, not from that box.
+					ShowPremiumPreviewBox(
+						controller->uiShow(),
+						section,
+						nullptr,
+						true);
+				} else {
+					ShowPremiumPreviewToBuy(controller, section, nullptr);
+				}
 			};
 			AddSummaryPremium(
 				ctx.container,
@@ -1354,6 +1535,7 @@ public:
 private:
 	void setupContent();
 	void setupSwipeBack();
+	void loadMechagramPlan();
 
 	std::shared_ptr<PremiumState> _state;
 
@@ -1380,10 +1562,41 @@ Premium::Premium(
 	setupContent();
 	setupSwipeBack();
 	controller->session().api().premium().reload();
+	if (IsMechagram(_state->ref)) {
+		loadMechagramPlan();
+	}
+}
+
+void Premium::loadMechagramPlan() {
+	const auto plan = _state->plan;
+	::Mechagram::SignedGet(
+		&controller()->session(),
+		u"api/plus/me"_q,
+		crl::guard(this, [=](QByteArray body, int code) {
+			auto now = MechagramPlan();
+			if (code != 200) {
+				now.error = ::Mechagram::ServiceMessage(
+					body,
+					u"Нет связи. Откройте экран ещё раз."_q);
+			} else {
+				const auto object = QJsonDocument::fromJson(body).object();
+				now.active = object.value(u"active"_q).toBool();
+				now.expires = int64(
+					object.value(u"expires"_q).toDouble());
+				now.price = object.value(u"price"_q).toInt(199);
+				if (object.value(u"on_sale"_q).toBool()) {
+					now.buy = object.value(u"buy"_q).toString();
+				}
+				now.loaded = true;
+			}
+			*plan = std::move(now);
+		}));
 }
 
 rpl::producer<QString> Premium::title() {
-	return tr::lng_premium_summary_title();
+	return IsMechagram(_state->ref)
+		? rpl::producer<QString>(rpl::single(u"Mechagram Premium"_q))
+		: tr::lng_premium_summary_title();
 }
 
 bool Premium::hasFlexibleTopBar() const {
@@ -1474,13 +1687,19 @@ void Premium::setupContent() {
 
 base::weak_qptr<Ui::RpWidget> Premium::createPinnedToTop(
 		not_null<QWidget*> parent) {
-	auto title = controller()->session().premium()
+	const auto mechagram = IsMechagram(_state->ref);
+	auto title = mechagram
+		? rpl::producer<QString>(rpl::single(u"Mechagram Premium"_q))
+		: controller()->session().premium()
 		? tr::lng_premium_summary_title()
 		: rpl::conditional(
 			Data::AmPremiumValue(&controller()->session()),
 			tr::lng_premium_summary_title_subscribed(),
 			tr::lng_premium_summary_title());
 	auto about = [&]() -> rpl::producer<TextWithEntities> {
+		if (mechagram) {
+			return _state->plan->value() | rpl::map(MechagramStatus);
+		}
 		const auto gift = Ref::Gift::Parse(_state->ref);
 		if (gift) {
 			auto &data = controller()->session().data();
@@ -1565,6 +1784,7 @@ base::weak_qptr<Ui::RpWidget> Premium::createPinnedToTop(
 				.title = std::move(title),
 				.about = std::move(about),
 				.use3dStar = true,
+				.mechagram = mechagram,
 				.showFinished = _showFinished.events(),
 			});
 	}();
@@ -1719,7 +1939,18 @@ base::weak_qptr<Ui::RpWidget> Premium::createPinnedToBottom(
 		});
 	} else {
 #endif
-	{
+	const auto mechagram = IsMechagram(_state->ref);
+	if (mechagram) {
+		_buttonText = _state->plan->value() | rpl::map(MechagramButton);
+		_subscribe->setClickedCallback([=, plan = _state->plan] {
+			const auto now = plan->current();
+			if (now.canBuy()) {
+				UrlClickHandler::Open(now.buy);
+			} else {
+				::Mechagram::ShowPlusStyleBox(controller());
+			}
+		});
+	} else {
 		const auto callback = [=](int value) {
 			auto &api = controller()->session().api();
 			const auto options = api.premium().subscriptionOptions();
@@ -1757,14 +1988,13 @@ base::weak_qptr<Ui::RpWidget> Premium::createPinnedToBottom(
 			bool premium,
 			bool premiumPossible) {
 		const auto padding = st::settingsPremiumButtonPadding;
-		const auto finalHeight = !premiumPossible
-			? 0
-			: !premium
+		const auto shown = mechagram || (!premium && premiumPossible);
+		const auto finalHeight = shown
 			? (padding.top() + buttonHeight + padding.bottom())
 			: 0;
 		content->resize(content->width(), finalHeight);
 		_subscribe->moveToLeft(padding.left(), padding.top());
-		_subscribe->setVisible(!premium && premiumPossible);
+		_subscribe->setVisible(shown);
 	}, _subscribe->lifetime());
 
 	return base::make_weak(not_null<Ui::RpWidget*>{ content });
@@ -1830,6 +2060,13 @@ void ShowPremium(
 		return;
 	}
 	controller->setPremiumRef(ref);
+	controller->showSettings(Settings::PremiumId());
+}
+
+void ShowMechagramPremium(
+		not_null<Window::SessionController*> controller) {
+	controller->window().activate();
+	controller->setPremiumRef(u"mechagram"_q);
 	controller->showSettings(Settings::PremiumId());
 }
 

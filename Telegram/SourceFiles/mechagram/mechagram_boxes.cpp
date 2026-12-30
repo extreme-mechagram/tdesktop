@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mechagram/mechagram_banner.h"
 #include "mechagram/mechagram_plus.h"
+#include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
@@ -29,7 +30,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/color_editor.h"
 #include "ui/widgets/fields/number_input.h"
 #include "ui/widgets/labels.h"
-#include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h"
@@ -151,10 +151,7 @@ struct PlusState {
 	PlusLook look;
 	PlusLook saved;
 	Ui::PeerUserpicView userpic;
-	QString buy;
 	int64 expires = 0;
-	int price = 199;
-	int stars = 50;
 	bool active = false;
 	bool onSale = false;
 	bool loaded = false;
@@ -230,7 +227,7 @@ void PlusBox(
 		state->look = state->saved = *look;
 	}
 
-	box->setTitle(rpl::single(u"Mechagram Premium"_q));
+	box->setTitle(rpl::single(u"Оформление профиля"_q));
 	box->setWidth(st::boxWideWidth);
 
 	const auto content = box->verticalLayout();
@@ -292,25 +289,6 @@ void PlusBox(
 			st::boxLabel),
 		style::al_top);
 	status->setTryMakeSimilarLines(true);
-	const auto buyWrap = box->addRow(
-		object_ptr<Ui::SlideWrap<Ui::RoundButton>>(
-			box,
-			object_ptr<Ui::RoundButton>(
-				box,
-				rpl::single(QString()),
-				st::defaultActiveButton),
-			QMargins(0, st::boxLittleSkip, 0, 0)));
-	const auto buy = buyWrap->entity();
-	buy->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
-	buy->setFullWidth(st::boxWideWidth
-		- st::boxRowPadding.left()
-		- st::boxRowPadding.right());
-	buyWrap->toggle(false, anim::type::instant);
-	buy->setClickedCallback([=] {
-		const auto link = state->buy;
-		box->closeBox();
-		UrlClickHandler::Open(link);
-	});
 
 	const auto changed = [=] {
 		state->changes.fire({});
@@ -468,7 +446,6 @@ void PlusBox(
 			ShowBannerBox(strong, user);
 		}
 	});
-	const auto about = Ui::AddDividerText(content, rpl::single(QString()));
 
 	const auto refresh = [=] {
 		if (state->active) {
@@ -476,20 +453,11 @@ void PlusBox(
 				QDateTime::fromSecsSinceEpoch(state->expires).date(),
 				u"d MMMM yyyy"_q);
 			status->setText(u"Подписка действует до "_q + till);
-			buy->setText(rpl::single(u"Продлить на 30 дней за %1 ₽"_q.arg(
-				state->price)));
 		} else {
 			status->setText(state->onSale
 				? u"Украшения можно примерить. Чтобы их увидели все, нужна подписка."_q
 				: u"Украшения уже можно примерить. Подписка скоро появится в продаже."_q);
-			buy->setText(rpl::single(u"Подключить за %1 ₽ в месяц"_q.arg(
-				state->price)));
 		}
-		buyWrap->toggle(
-			state->onSale && !state->buy.isEmpty(),
-			anim::type::instant);
-		about->setText(
-			u"В подписке: рамка и цвет имени, которые видят все, значок рядом с именем, обычный Premium и %1 звёзд каждый день."_q.arg(state->stars));
 	};
 
 	const auto load = [=] {
@@ -521,10 +489,7 @@ void PlusBox(
 			state->active = object.value(u"active"_q).toBool();
 			state->expires = int64(
 				object.value(u"expires"_q).toDouble());
-			state->price = object.value(u"price"_q).toInt(199);
-			state->stars = object.value(u"stars"_q).toInt(50);
 			state->onSale = object.value(u"on_sale"_q).toBool();
-			state->buy = object.value(u"buy"_q).toString();
 			state->loaded = true;
 			refresh();
 			changed();
@@ -908,6 +873,10 @@ bool FeaturesEnabled(not_null<Main::Session*> session) {
 }
 
 void ShowPlusBox(not_null<Window::SessionController*> controller) {
+	Settings::ShowMechagramPremium(controller);
+}
+
+void ShowPlusStyleBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box(PlusBox, controller));
 }
 

@@ -49,6 +49,8 @@ void ShowPremium(not_null<::Main::Session*> session, const QString &ref);
 void ShowPremium(
 	not_null<Window::SessionController*> controller,
 	const QString &ref);
+// Mechagram's own subscription in the same section.
+void ShowMechagramPremium(not_null<Window::SessionController*> controller);
 void ShowGiftPremium(
 	not_null<Window::SessionController*> controller,
 	not_null<PeerData*> peer,

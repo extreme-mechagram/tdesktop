@@ -45,13 +45,18 @@ struct alignas(16) StarUniforms {
 static_assert(sizeof(StarUniforms) == 192);
 static_assert(sizeof(StarUniforms) % 16 == 0);
 
-[[nodiscard]] QImage RenderBorderTexture() {
-	auto renderer = QSvgRenderer(u":/gui/art/premium/star_texture.svg"_q);
+[[nodiscard]] QImage RenderBorderTexture(bool mechagram) {
 	auto image = QImage(
 		kBorderTextureSize,
 		kBorderTextureSize,
 		QImage::Format_RGBA8888_Premultiplied);
+	if (mechagram) {
+		// The facets drawn there are of the star.
+		image.fill(Qt::white);
+		return image;
+	}
 	image.fill(Qt::transparent);
+	auto renderer = QSvgRenderer(u":/gui/art/premium/star_texture.svg"_q);
 	auto p = QPainter(&image);
 	renderer.render(&p);
 	p.end();
@@ -87,6 +92,10 @@ void StarRenderer::setGolden(bool golden) {
 	_golden = golden;
 }
 
+void StarRenderer::setMechagram(bool mechagram) {
+	_mechagram = mechagram;
+}
+
 void StarRenderer::initialize(
 		QRhi *rhi,
 		QRhiRenderTarget *rt,
@@ -103,7 +112,7 @@ void StarRenderer::initialize(
 	}
 	_rhi = rhi;
 
-	const auto model = LoadStarModel();
+	const auto model = LoadStarModel(_mechagram);
 	if (model.isNull()) {
 		LOG(("PremiumStar: failed to load model"));
 		_creationFailed = true;
@@ -123,7 +132,7 @@ void StarRenderer::initialize(
 		sizeof(StarUniforms));
 	_uniformBuffer->create();
 
-	const auto border = RenderBorderTexture();
+	const auto border = RenderBorderTexture(_mechagram);
 	_borderTexture = rhi->newTexture(QRhiTexture::RGBA8, border.size());
 	_borderTexture->create();
 	_borderSampler = rhi->newSampler(

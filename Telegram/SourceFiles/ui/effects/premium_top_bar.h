@@ -78,6 +78,7 @@ struct TopBarDescriptor {
 	bool optimizeMinistars = true;
 	bool use3dStar = false;
 	bool star3dGolden = false;
+	bool mechagram = false; // Our mark in the place of the star.
 	bool use3dDiamond = false;
 	bool use3dCoin = false;
 	std::optional<QGradientStops> gradientStops;
