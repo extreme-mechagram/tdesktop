@@ -623,6 +623,15 @@ void SendAppLog(
 		u"50 звёзд каждый день"_q,
 		u"Приходят на баланс сами, пока действует подписка."_q,
 		nullptr);
+	add(
+		st::settingsPremiumIconDouble,
+		u"Обычный Premium"_q,
+		u"Входит в подписку: удвоенные лимиты, реакции, эмодзи-статусы и другое."_q,
+		[](not_null<Window::SessionController*> controller) {
+			ShowPremium(controller, u"settings"_q);
+			// Going back creates this section by the ref once more.
+			controller->setPremiumRef(u"mechagram"_q);
+		});
 	return result;
 }
 
@@ -1421,6 +1430,9 @@ void AddSummaryPremium(
 		}
 
 		for (const auto &key : mtpOrder) {
+			if (IsMechagram(ref)) {
+				break;
+			}
 			auto it = entryMap.find(key);
 			if (it == end(entryMap)) {
 				continue;
@@ -1475,8 +1487,7 @@ void BuildPremiumSectionContent(
 
 	if (controller && state) {
 		builder.add([controller, state](const WidgetContext &ctx) {
-			const auto mechagram = IsMechagram(state->ref);
-			if (mechagram) {
+			if (IsMechagram(state->ref)) {
 				SetupMechagramPlan(ctx.container, state);
 			} else {
 				SetupSubscriptionOptions(
@@ -1487,16 +1498,7 @@ void BuildPremiumSectionContent(
 			}
 
 			auto buttonCallback = [=](PremiumFeature section) {
-				if (mechagram) {
-					// It is bought in its own way, not from that box.
-					ShowPremiumPreviewBox(
-						controller->uiShow(),
-						section,
-						nullptr,
-						true);
-				} else {
-					ShowPremiumPreviewToBuy(controller, section, nullptr);
-				}
+				ShowPremiumPreviewToBuy(controller, section, nullptr);
 			};
 			AddSummaryPremium(
 				ctx.container,

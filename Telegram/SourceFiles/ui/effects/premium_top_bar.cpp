@@ -230,6 +230,7 @@ TopBar::TopBar(
 			_dollar = ScaleTo(QImage(u":/gui/art/mechagram_mark.png"_q));
 		}
 		if (_star3d) {
+			_star3d->setMechagramWhite(!_light && !TopBarAbstract::isDark());
 			if (_star3dGolden) {
 				_star3d->setColors(
 					QColor(0xFE, 0xC8, 0x46),

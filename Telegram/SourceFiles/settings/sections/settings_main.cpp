@@ -510,14 +510,12 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addDivider();
 	builder.addSkip();
 
+	// The usual Premium is a line there: two lines of one name confused.
 	builder.addPremiumButton({
 		.id = u"main/premium"_q,
-		.title = tr::lng_premium_summary_title(),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(PremiumId());
-		},
-		.keywords = { u"subscription"_q },
+		.title = rpl::single(u"Mechagram Premium"_q),
+		.onClick = [=] { Mechagram::ShowPlusBox(controller); },
+		.keywords = { u"subscription"_q, u"mechagram"_q, u"premium"_q },
 	});
 
 	session->credits().load();
@@ -554,14 +552,6 @@ void BuildPremiumSection(SectionBuilder &builder) {
 		.keywords = { u"ton"_q, u"crypto"_q, u"wallet"_q },
 		.shown = session->credits().tonBalanceValue(
 		) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
-	});
-
-	builder.addButton({
-		.id = u"main/mechagram_premium"_q,
-		.title = rpl::single(u"Mechagram Premium"_q),
-		.icon = { &st::menuIconPremium },
-		.onClick = [=] { Mechagram::ShowPlusBox(controller); },
-		.keywords = { u"mechagram"_q, u"premium"_q },
 	});
 
 	builder.addButton({

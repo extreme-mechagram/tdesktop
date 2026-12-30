@@ -96,6 +96,10 @@ void StarRenderer::setMechagram(bool mechagram) {
 	_mechagram = mechagram;
 }
 
+void StarRenderer::setMechagramWhite(bool white) {
+	_mechagramWhite = white;
+}
+
 void StarRenderer::initialize(
 		QRhi *rhi,
 		QRhiRenderTarget *rt,
@@ -294,7 +298,7 @@ void StarRenderer::render(
 	uni.extra[0] = kNormalSpec;
 	uni.extra[1] = _state.alpha;
 	uni.extra[2] = _golden ? 1.f : 0.f;
-	uni.extra[3] = 0.f;
+	uni.extra[3] = !_mechagram ? 0.f : _mechagramWhite ? 2.f : 1.f;
 
 	auto *rub = rhi->nextResourceUpdateBatch();
 	rub->updateDynamicBuffer(_uniformBuffer, 0, sizeof(uni), &uni);

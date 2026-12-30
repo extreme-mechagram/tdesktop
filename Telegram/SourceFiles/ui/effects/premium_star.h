@@ -24,6 +24,7 @@ public:
 	void setColors(QColor gradient1, QColor gradient2);
 	void setGolden(bool golden);
 	void setMechagram(bool mechagram); // Before it is shown.
+	void setMechagramWhite(bool white); // For a violet background.
 	void setShownProgress(float64 progress);
 	void setPaused(bool paused);
 	void startEnter();
@@ -97,6 +98,7 @@ private:
 	QColor _gradient2;
 	bool _golden = false;
 	bool _mechagram = false;
+	bool _mechagramWhite = false;
 
 	float64 _yaw = 0.;
 	float64 _pitch = 0.;
